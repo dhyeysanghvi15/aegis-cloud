@@ -1,0 +1,5 @@
+ProviderName,SubAccountId,RegionId,ServiceName,HourStart,Workload,Units,RevenueCents
+AWS,lab-compute,us-east-1,Amazon EC2,2026-12-18T12:00:00Z,W01,3,4200
+AWS,lab-compute,us-east-1,Amazon EC2,2026-12-18T13:00:00Z,W01,1,1800
+Azure,lab-commerce,eastus,Azure App Service,2026-12-18T12:00:00Z,W02,5,2500
+Azure,lab-commerce,eastus,Azure App Service,2026-12-18T13:00:00Z,W02,7,3500

@@ -3,13 +3,16 @@
 import json
 import os
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
+from threading import Barrier
 from unittest.mock import Mock
 from uuid import uuid4
 
 import psycopg
 import pytest
 from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 from aegis import worker
 from aegis.charges import SIZE, charges, deliveries
@@ -28,14 +31,19 @@ def message(offset=0, partition=0, **changes):
 
 
 @pytest.fixture
-def db():
+def db(monkeypatch):
     if not os.getenv("DATABASE_URL"):
         pytest.skip("set DATABASE_URL to exercise an isolated PostgreSQL schema")
-    name = sql.Identifier(f"worker_{uuid4().hex}")
+    schema = f"worker_{uuid4().hex}"
+    name = sql.Identifier(schema)
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
         conn.execute(sql.SQL("CREATE SCHEMA {}").format(name))
         try:
             conn.execute(sql.SQL("SET search_path TO {}").format(name))
+            monkeypatch.setenv(
+                "DATABASE_URL",
+                make_conninfo(os.environ["DATABASE_URL"], options=f"-csearch_path={schema}"),
+            )
             worker.init(conn)
             yield conn
         finally:
@@ -204,3 +212,28 @@ def test_full_corpus_replay_and_independent_reconciliation(db):
     assert '"extra_receipts": 1' in str(err.value)
     with pytest.raises(ValueError, match="complete"):
         verify(db, TOPIC, reference[:100], 1)
+
+
+def test_two_consumers_cannot_replace_a_charge(db):
+    workers = [worker.Ledger(), worker.Ledger()]
+    barrier = Barrier(2, timeout=10)
+
+    def write(partition):
+        barrier.wait()
+        return workers[partition].write([message(0, partition, cost_cents=600 + partition)])
+
+    try:
+        for ledger in workers:
+            ledger.write([])
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            left, right = pool.map(write, [0, 1])
+        assert left + right == dict(accepted=1, conflict=1)
+        winner = 0 if left["accepted"] else 1
+        assert rows(db) == [{**FIRST, "cost_cents": 600 + winner}]
+        # An actual closed connection forces reconnection to the same schema.
+        workers[winner].conn.close()
+        assert workers[winner].write([message(0, winner, cost_cents=600 + winner)]) == {}
+        assert db.execute("SELECT count(*) FROM ledger_receipts").fetchone() == (2,)
+    finally:
+        for ledger in workers:
+            ledger.close()

@@ -331,8 +331,8 @@ class Ledger:
                         os.environ["DATABASE_URL"],
                         autocommit=True,
                         connect_timeout=4,
-                        options="-c statement_timeout=15000 -c lock_timeout=5000",
                     )
+                    self.conn.execute("SET statement_timeout=15000; SET lock_timeout=5000")
                     init(self.conn)
                 if batch:
                     return persist(self.conn, TOPIC, batch)

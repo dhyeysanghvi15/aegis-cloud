@@ -57,3 +57,27 @@ func TestLineSizeAndCancellation(t *testing.T) {
 		t.Fatalf("cancel: %v", err)
 	}
 }
+
+func TestCLISettings(t *testing.T) {
+	t.Setenv("KAFKA_BROKERS", "127.0.0.1:9092")
+	t.Setenv("KAFKA_TOPIC", "from-env")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "from-env"}, {[]string{"-topic", "from-cli"}, "from-cli"},
+	} {
+		var out bytes.Buffer
+		if err := run(t.Context(), tc.args, strings.NewReader(""), &out); err != nil {
+			t.Fatal(err)
+		}
+		if got := out.String(); got != "{\"published\":0,\"topic\":\""+tc.want+"\"}\n" {
+			t.Fatalf("unexpected result %s", got)
+		}
+	}
+	for _, args := range [][]string{{"-brokers", "localhost:9092,"}, {"-topic", " "}, {"unexpected"}} {
+		if err := run(t.Context(), args, strings.NewReader(""), &bytes.Buffer{}); err == nil {
+			t.Fatal("accepted invalid arguments", args)
+		}
+	}
+}

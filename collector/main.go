@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -86,11 +87,26 @@ func config(key, fallback string) string {
 	return fallback
 }
 
-func run(ctx context.Context) error {
-	topic := config("KAFKA_TOPIC", "aegis-charges")
-	brokers := strings.Split(config("KAFKA_BROKERS", "127.0.0.1:9092"), ",")
+func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
+	flags := flag.NewFlagSet("collector", flag.ContinueOnError)
+	flags.Usage = func() {
+		fmt.Fprintln(flags.Output(), "Usage: collector [-topic name] [-brokers host:port,...] < charges.ndjson")
+		flags.PrintDefaults()
+	}
+	topic := flags.String("topic", config("KAFKA_TOPIC", "aegis-charges"), "Kafka topic")
+	seeds := flags.String("brokers", config("KAFKA_BROKERS", "127.0.0.1:9092"), "comma-separated Kafka seed addresses")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 || strings.TrimSpace(*topic) == "" {
+		return fmt.Errorf("supply a topic and read NDJSON from stdin")
+	}
+	brokers := strings.Split(*seeds, ",")
 	for i := range brokers {
 		brokers[i] = strings.TrimSpace(brokers[i])
+		if brokers[i] == "" {
+			return fmt.Errorf("empty Kafka broker address")
+		}
 	}
 	client, err := kgo.NewClient(
 		kgo.SeedBrokers(brokers...), kgo.ClientID("aegis-collector"),
@@ -101,19 +117,19 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer client.Close()
-	n, err := forward(ctx, os.Stdin, topic, func(ctx context.Context, batch []*kgo.Record) error {
+	n, err := forward(ctx, in, *topic, func(ctx context.Context, batch []*kgo.Record) error {
 		return client.ProduceSync(ctx, batch...).FirstErr()
 	})
 	if err != nil {
 		return fmt.Errorf("confirmed %d records in complete batches: %w", n, err)
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"topic": topic, "published": n})
+	return json.NewEncoder(out).Encode(map[string]any{"topic": *topic, "published": n})
 }
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if err := run(ctx); err != nil {
+	if err := run(ctx, os.Args[1:], os.Stdin, os.Stdout); err != nil && err != flag.ErrHelp {
 		log.Print(err)
 		os.Exit(1)
 	}

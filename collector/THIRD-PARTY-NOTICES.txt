@@ -1,5 +1,5 @@
 Aegis collector binary | Third-party notices
-=========================================
+============================================
 
 Go 1.25.7 and its bundled packages
 ----------------------------------
@@ -7,8 +7,8 @@ Go 1.25.7 and its bundled packages
 https://github.com/golang/go/tree/go1.25.7
 
 The Go distribution supplies the standard library, runtime and packages from
-golang.org/x/crypto v0.39.0, golang.org/x/net v0.41.0, golang.org/x/sys v0.33.0
-and golang.org/x/text v0.26.0. These projects share the following texts.
+golang.org/x/crypto v0.39.0, golang.org/x/net v0.41.0 and golang.org/x/sys v0.33.0.
+These projects share the following texts.
 
 Copyright 2009 The Go Authors.
 

@@ -5,6 +5,7 @@ ENV PYTHONUNBUFFERED=1 \
     OPENBLAS_NUM_THREADS=1 \
     OMP_NUM_THREADS=1
 WORKDIR /app
+COPY LICENSE /app/LICENSE
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt \
     && groupadd --gid 10001 aegis \

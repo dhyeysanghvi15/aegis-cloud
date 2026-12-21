@@ -16,3 +16,4 @@ web/public/*
 **/__pycache__/
 **/*.py[cod]
 **/.env*
+!LICENSE

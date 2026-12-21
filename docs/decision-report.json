@@ -1,0 +1,238 @@
+{
+  "as_of": "2026-12-20",
+  "basis": "Synthetic 30-day USD cents, capacity in engineer-days",
+  "cash_net": 18890891,
+  "plan": {
+    "budget": 6000000,
+    "capacity": 20,
+    "selected": [
+      "AE-101-A",
+      "AE-103-A",
+      "AE-104-A",
+      "AE-105-B",
+      "AE-110-A",
+      "AE-111-A"
+    ],
+    "value": 50898571
+  },
+  "sensitivity": {
+    "budget_cut": {
+      "added": [
+        "AE-104-B"
+      ],
+      "assumptions": {
+        "budget": 3000000
+      },
+      "plan": {
+        "budget": 3000000,
+        "capacity": 20,
+        "selected": [
+          "AE-101-A",
+          "AE-103-A",
+          "AE-104-B",
+          "AE-105-B",
+          "AE-111-A"
+        ],
+        "value": 41737877
+      },
+      "removed": [
+        "AE-104-A",
+        "AE-110-A"
+      ]
+    },
+    "cash_only": {
+      "added": [
+        "AE-106-A",
+        "AE-107-A"
+      ],
+      "assumptions": {
+        "risk": 0
+      },
+      "plan": {
+        "budget": 6000000,
+        "capacity": 20,
+        "selected": [
+          "AE-101-A",
+          "AE-104-A",
+          "AE-105-B",
+          "AE-106-A",
+          "AE-107-A",
+          "AE-110-A"
+        ],
+        "value": 23054688
+      },
+      "removed": [
+        "AE-103-A",
+        "AE-111-A"
+      ]
+    },
+    "extra_funding": {
+      "added": [],
+      "assumptions": {
+        "budget": 7000000
+      },
+      "plan": {
+        "budget": 7000000,
+        "capacity": 20,
+        "selected": [
+          "AE-101-A",
+          "AE-103-A",
+          "AE-104-A",
+          "AE-105-B",
+          "AE-110-A",
+          "AE-111-A"
+        ],
+        "value": 50898571
+      },
+      "removed": []
+    },
+    "one_more_day": {
+      "added": [
+        "AE-110-B",
+        "AE-112-A"
+      ],
+      "assumptions": {
+        "capacity": 21
+      },
+      "plan": {
+        "budget": 6000000,
+        "capacity": 21,
+        "selected": [
+          "AE-101-A",
+          "AE-103-A",
+          "AE-104-A",
+          "AE-105-B",
+          "AE-110-B",
+          "AE-111-A",
+          "AE-112-A"
+        ],
+        "value": 52011408
+      },
+      "removed": [
+        "AE-110-A"
+      ]
+    },
+    "stress": {
+      "added": [
+        "AE-110-B",
+        "AE-112-A"
+      ],
+      "assumptions": {
+        "downside": 200,
+        "risk": 50,
+        "savings": 60
+      },
+      "plan": {
+        "budget": 6000000,
+        "capacity": 20,
+        "selected": [
+          "AE-101-A",
+          "AE-103-A",
+          "AE-104-A",
+          "AE-110-B",
+          "AE-111-A",
+          "AE-112-A"
+        ],
+        "value": 23724713
+      },
+      "removed": [
+        "AE-105-B",
+        "AE-110-A"
+      ]
+    }
+  },
+  "simulation": [
+    {
+      "baseline": {
+        "max": 203900000,
+        "mean": 53744890,
+        "p95": 118200000,
+        "worst_5pct_mean": 135725000
+      },
+      "common_bps": 0,
+      "fixed_net": 18890891,
+      "loss_trials": 0,
+      "mean_net": 50218252,
+      "residual": {
+        "max": 92266000,
+        "mean": 22417529,
+        "p95": 52844000,
+        "worst_5pct_mean": 60435804
+      },
+      "seed": 41,
+      "selected": [
+        "AE-101-A",
+        "AE-103-A",
+        "AE-104-A",
+        "AE-105-B",
+        "AE-110-A",
+        "AE-111-A"
+      ],
+      "trials": 10000
+    },
+    {
+      "baseline": {
+        "max": 240000000,
+        "mean": 54763340,
+        "p95": 164100000,
+        "worst_5pct_mean": 177979600
+      },
+      "common_bps": 3000,
+      "fixed_net": 18890891,
+      "loss_trials": 0,
+      "mean_net": 51049926,
+      "residual": {
+        "max": 112694000,
+        "mean": 22604305,
+        "p95": 54844000,
+        "worst_5pct_mean": 69549848
+      },
+      "seed": 41,
+      "selected": [
+        "AE-101-A",
+        "AE-103-A",
+        "AE-104-A",
+        "AE-105-B",
+        "AE-110-A",
+        "AE-111-A"
+      ],
+      "trials": 10000
+    },
+    {
+      "baseline": {
+        "max": 240000000,
+        "mean": 55265860,
+        "p95": 164100000,
+        "worst_5pct_mean": 215032800
+      },
+      "common_bps": 10000,
+      "fixed_net": 18890891,
+      "loss_trials": 0,
+      "mean_net": 51702012,
+      "residual": {
+        "max": 112694000,
+        "mean": 22454739,
+        "p95": 65384000,
+        "worst_5pct_mean": 93305312
+      },
+      "seed": 41,
+      "selected": [
+        "AE-101-A",
+        "AE-103-A",
+        "AE-104-A",
+        "AE-105-B",
+        "AE-110-A",
+        "AE-111-A"
+      ],
+      "trials": 10000
+    }
+  ],
+  "totals": {
+    "avoided": 32007680,
+    "cost": 4650000,
+    "downside": 1350000,
+    "effort": 20,
+    "net": 50898571,
+    "savings": 24890891
+  }
+}

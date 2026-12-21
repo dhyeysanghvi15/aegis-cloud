@@ -229,13 +229,14 @@ def make_app(snapshot: dict) -> FastAPI:
             db.execute("SELECT pg_advisory_xact_lock(4155, hashtext(%s))", (body.request_id,))
             case = current(db, case_id)
             if not allowed:
-                store.audit(db, role, "denied", case, action_id=body.action_id)
-                return issue(403, action["blocked"] or "Policy denied submission")
+                reason = action["blocked"] or "Policy denied submission"
+                store.audit(db, role, "denied", case, action_id=body.action_id, reason=reason)
+                return issue(403, reason)
             prior = db.execute(
                 "SELECT * FROM wf_proposals WHERE request_id = %s", (body.request_id,)
             ).fetchone()
             if prior:
-                if prior["action_id"] != body.action_id:
+                if prior["action_id"] != body.action_id or prior["case_id"] != case_id:
                     return issue(409, "Request ID already used for a different action")
                 store.audit(db, role, "replayed", case, prior["id"], operation="submit")
                 return prior

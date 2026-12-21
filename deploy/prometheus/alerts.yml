@@ -1,0 +1,36 @@
+groups:
+  - name: aegis
+    rules:
+      - alert: AegisScrapeFailed
+        expr: up{job=~"aegis-api|aegis-worker"} == 0
+        for: 20s
+        labels: { severity: critical }
+        annotations:
+          summary: "Cannot scrape {{ $labels.job }}"
+          action: "Check health, container logs and network reachability."
+
+      - alert: AegisLedgerConflict
+        expr: sum(increase(aegis_ledger_records_total{job="aegis-worker",outcome="conflict"}[2m])) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "A charge ID was reused with different data"
+          action: "Hold publication and inspect conflicting records before replay."
+
+      - alert: AegisInvalidChargeRate
+        expr: |
+          sum(rate(aegis_ledger_records_total{job="aegis-worker",outcome="invalid"}[2m]))
+            / sum(rate(aegis_ledger_records_total{job="aegis-worker"}[2m])) > 0.02
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "Invalid charges exceed 2% of deliveries"
+          action: "Compare the producer schema with the worker validation rules."
+
+      - alert: AegisAPIErrors
+        expr: |
+          sum(increase(aegis_http_requests_total{job="aegis-api",status=~"5.."}[2m])) >= 5
+        for: 15s
+        labels: { severity: warning }
+        annotations:
+          summary: "Repeated server errors in the workflow API"
+          action: "Check PostgreSQL and policy service readiness before retrying operations."

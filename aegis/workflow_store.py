@@ -72,7 +72,12 @@ def advance(db, case, actor, event, *, catalog_hash=None, applied=None):
 def initialize(db, hashes):
     db.execute("SELECT pg_advisory_xact_lock(1466721841)")
     db.execute(Path(__file__).with_name("workflow.sql").read_text())
-    for case_id, digest in sorted(hashes.items()):
+    existing = db.execute("SELECT case_id FROM wf_cases WHERE applied_action IS NULL")
+    unresolved = {row["case_id"] for row in existing}
+    # A retired case must also invalidate proposals on a replica that still
+    # serves the previous snapshot. No SHA-256 digest is the empty string.
+    for case_id in sorted(unresolved | hashes.keys()):
+        digest = hashes.get(case_id, "")
         db.execute(
             """INSERT INTO wf_cases (case_id, catalog_hash)
                VALUES (%s, %s) ON CONFLICT DO NOTHING""",

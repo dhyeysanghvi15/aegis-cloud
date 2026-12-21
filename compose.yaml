@@ -1,0 +1,156 @@
+# Local synthetic lab. Published sample credentials have no secrecy.
+x-python: &python
+  build: .
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:size=128m,mode=1777,nosuid,nodev
+
+x-broker: &broker
+  KAFKA_BROKERS: kafka:9092
+  KAFKA_TOPIC: aegis-charges
+
+services:
+  postgres:
+    image: postgres:17.8-alpine
+    environment:
+      POSTGRES_USER: aegis
+      POSTGRES_DB: aegis
+      POSTGRES_PASSWORD: local-only-aegis-postgres
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "aegis", "-d", "aegis"]
+      interval: 4s
+      timeout: 3s
+      retries: 30
+
+  opa:
+    image: openpolicyagent/opa:1.12.3
+    command: ["run", "--server", "--addr=0.0.0.0:8181", "--disable-telemetry", "--log-level=error", "/policy/workflow.rego"]
+    volumes:
+      - ./policy/workflow.rego:/policy/workflow.rego:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  api:
+    <<: *python
+    environment:
+      DATABASE_URL: &dsn postgresql://aegis:local-only-aegis-postgres@postgres:5432/aegis
+      OPA_URL: http://opa:8181
+      AEGIS_ANALYST_TOKEN: "${AEGIS_ANALYST_TOKEN:-local-demo-only-analyst-token}"
+      AEGIS_SECURITY_TOKEN: "${AEGIS_SECURITY_TOKEN:-local-demo-only-security-token}"
+      AEGIS_FINANCE_TOKEN: "${AEGIS_FINANCE_TOKEN:-local-demo-only-finance-token}"
+      SNAPSHOT_PATH: /app/web/public/snapshot.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      opa:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/healthz', timeout=4).close()"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:4.1.2
+    environment:
+      CLUSTER_ID: VYv6xJb-QH-yUmrtjT8y4Q
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_LOG_RETENTION_HOURS: "24"
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "bash", "-c", ": > /dev/tcp/127.0.0.1/9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+
+  init-topic:
+    image: apache/kafka:4.1.2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: /opt/kafka/bin/kafka-topics.sh
+    command: ["--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "aegis-charges", "--partitions", "3", "--replication-factor", "1"]
+
+  collector:
+    profiles: [tools]
+    build: ./collector
+    environment: *broker
+    depends_on:
+      init-topic:
+        condition: service_completed_successfully
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  worker:
+    <<: *python
+    command: ["python", "-m", "aegis.worker", "consume"]
+    environment:
+      <<: *broker
+      KAFKA_GROUP: aegis-ledger
+      DATABASE_URL: *dsn
+    depends_on:
+      postgres:
+        condition: service_healthy
+      init-topic:
+        condition: service_completed_successfully
+    stop_grace_period: 25s
+    ports:
+      - "127.0.0.1:9091:9091"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:9091/healthz', timeout=4).close()"]
+      interval: 5s
+      timeout: 6s
+      retries: 25
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./deploy/prometheus/alerts.test.yml:/etc/prometheus/alerts.test.yml:ro
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/aegis.json
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
+
+volumes:
+  pg-data:
+  kafka-data:

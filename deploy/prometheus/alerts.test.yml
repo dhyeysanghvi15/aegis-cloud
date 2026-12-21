@@ -1,0 +1,96 @@
+rule_files: [alerts.yml]
+evaluation_interval: 5s
+tests:
+  - name: A scrape outage must last twenty seconds and clear on recovery
+    interval: 5s
+    input_series:
+      - series: 'up{job="aegis-worker"}'
+        values: '1 0 0 0 0 0 1'
+      - series: 'up{job="unrelated"}'
+        values: '0+0x6'
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: AegisScrapeFailed
+        exp_alerts: []
+      - eval_time: 25s
+        alertname: AegisScrapeFailed
+        exp_alerts:
+          - exp_labels: {job: aegis-worker, severity: critical}
+            exp_annotations:
+              summary: "Cannot scrape aegis-worker"
+              action: "Check health, container logs and network reachability."
+      - eval_time: 30s
+        alertname: AegisScrapeFailed
+        exp_alerts: []
+
+  - name: A legitimate replay is distinct from an immutable ID conflict
+    interval: 5s
+    input_series:
+      - series: 'aegis_ledger_records_total{job="aegis-worker",outcome="conflict"}'
+        values: '0 0 0 1'
+      - series: 'aegis_ledger_records_total{job="aegis-worker",outcome="duplicate"}'
+        values: '0+1000x3'
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: AegisLedgerConflict
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: AegisLedgerConflict
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "A charge ID was reused with different data"
+              action: "Hold publication and inspect conflicting records before replay."
+
+  - name: A sustained three percent rejection rate fires
+    interval: 5s
+    input_series:
+      - series: 'aegis_ledger_records_total{job="aegis-worker",outcome="invalid"}'
+        values: '0+3x12'
+      - series: 'aegis_ledger_records_total{job="aegis-worker",outcome="accepted"}'
+        values: '0+97x12'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: AegisInvalidChargeRate
+        exp_alerts: []
+      - eval_time: 40s
+        alertname: AegisInvalidChargeRate
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Invalid charges exceed 2% of deliveries"
+              action: "Compare the producer schema with the worker validation rules."
+
+  - name: Idle periods and the exact two percent boundary stay quiet
+    interval: 5s
+    input_series:
+      - series: 'aegis_ledger_records_total{job="aegis-worker",outcome="invalid"}'
+        values: '0+0x12 2+2x11'
+      - series: 'aegis_ledger_records_total{job="aegis-worker",outcome="accepted"}'
+        values: '0+0x12 98+98x11'
+    alert_rule_test:
+      - eval_time: 60s
+        alertname: AegisInvalidChargeRate
+        exp_alerts: []
+      - eval_time: 120s
+        alertname: AegisInvalidChargeRate
+        exp_alerts: []
+
+  - name: Only repeated 5xx responses trigger the server error alert
+    interval: 5s
+    input_series:
+      - series: 'aegis_http_requests_total{job="aegis-api",status="403"}'
+        values: '0+20x15'
+      - series: 'aegis_http_requests_total{job="aegis-api",status="503"}'
+        values: '0+0x8 6+1x6'
+    alert_rule_test:
+      - eval_time: 40s
+        alertname: AegisAPIErrors
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: AegisAPIErrors
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Repeated server errors in the workflow API"
+              action: "Check PostgreSQL and policy service readiness before retrying operations."

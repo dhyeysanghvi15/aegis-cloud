@@ -173,6 +173,7 @@ def test_refresh_retires_pending_actions(client):
 
 def test_changed_snapshot_invalidates_old_replica(client):
     key = submit(client).json()["id"]
+    retired = submit(client, "E", "retired").json()["id"]
     changed = deepcopy(CATALOG)
     changed["cases"][0]["actions"][0]["approvals"] = ["security"]
     with TestClient(make_app(changed)) as updated:
@@ -181,6 +182,10 @@ def test_changed_snapshot_invalidates_old_replica(client):
         assert read(updated, "proposals")[0]["status"] == "stale"
         assert submit(updated, "A", "new").json()["required"] == ["security"]
         assert read(updated, "cases/AE-102")["revision"] == 1
+    changed["cases"].pop()
+    with TestClient(make_app(changed)) as latest:
+        assert vote(client, retired, "security").status_code == 409
+        assert read(latest, "proposals")[1]["status"] == "stale"
 
 
 def test_concurrent_request_id_is_global(client):

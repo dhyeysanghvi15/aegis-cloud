@@ -35,6 +35,7 @@ def reconcile(rows=None):
     if len(seen) != SIZE:
         raise ValueError("Source incomplete")
     if rows is not None:
+        rows = list(rows)
         seen.clear()
         for row in rows:
             key = row["event_id"]
@@ -44,7 +45,7 @@ def reconcile(rows=None):
         if len(seen) != SIZE:
             raise ValueError(f"Ledger incomplete: {len(seen)} of {SIZE} rows")
     daily = {}
-    for row in expected.values():
+    for row in rows if rows is not None else expected.values():
         day = row["day"]
         totals = daily.setdefault(row["workload"], {}).setdefault(
             day, dict(day=day, cost_cents=0, revenue_cents=0, units=0)

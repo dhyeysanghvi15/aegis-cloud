@@ -79,6 +79,8 @@ CREATE TABLE IF NOT EXISTS ledger_receipts (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS first_receipt ON ledger_receipts(event_id)
     WHERE outcome = 'accepted';
+CREATE OR REPLACE VIEW ledger_duplicates AS
+    SELECT * FROM ledger_receipts WHERE outcome = 'duplicate';
 CREATE OR REPLACE VIEW ledger_quarantine AS
     SELECT * FROM ledger_receipts WHERE outcome IN ('invalid','conflict');
 """
@@ -184,13 +186,13 @@ def _canonical(conn, candidates):
     """Insert at most one immutable row per ID, even across competing consumers."""
     if not candidates:
         return set(), {}
-    with conn.cursor().copy("COPY candidates FROM STDIN") as copier:
+    with conn.cursor().copy("COPY pg_temp.candidates FROM STDIN") as copier:
         for data in candidates.values():
             copier.write_row(tuple(data[k] for k in COLUMNS))
     inserted = {
         r[0]
         for r in conn.execute(
-            """INSERT INTO charges SELECT * FROM candidates ORDER BY event_id
+            """INSERT INTO charges SELECT * FROM pg_temp.candidates ORDER BY event_id
            ON CONFLICT (event_id) DO NOTHING RETURNING event_id"""
         )
     }
@@ -252,7 +254,7 @@ def persist(conn, topic: str, batch: list[Delivery]) -> Counter:
 
 
 def verify(conn, topic, source, passes):
-    """Compare full rows and the multiset of (payload hash, outcome) receipts."""
+    """Compare full rows, receipt multiplicities, keyed routing and quarantine integrity."""
     expected, signatures = {}, Counter()
     for line in source:
         raw = line.removesuffix(b"\n").removesuffix(b"\r")
@@ -260,17 +262,17 @@ def verify(conn, topic, source, passes):
         try:
             row = decode(raw)
         except ValueError:
-            signatures[digest, "invalid"] += passes
+            signatures[digest, None, "invalid"] += passes
             continue
         event_id = row["event_id"]
         if event_id not in expected:
             expected[event_id] = row
-            signatures[digest, "accepted"] += 1
-            signatures[digest, "duplicate"] += passes - 1
+            signatures[digest, event_id, "accepted"] += 1
+            signatures[digest, event_id, "duplicate"] += passes - 1
         elif expected[event_id] == row:
-            signatures[digest, "duplicate"] += passes
+            signatures[digest, event_id, "duplicate"] += passes
         else:
-            signatures[digest, "conflict"] += passes
+            signatures[digest, event_id, "conflict"] += passes
     if passes < 1 or len(expected) != SIZE:
         raise ValueError(f"need a complete {SIZE}-charge reference and positive pass count")
     with conn.transaction():
@@ -278,14 +280,22 @@ def verify(conn, topic, source, passes):
         actual = {r["event_id"]: r for r in rows(conn)}
         receipts = Counter(
             conn.execute(
-                "SELECT payload_hash, outcome FROM ledger_receipts WHERE topic=%s", (topic,)
+                "SELECT payload_hash, event_id, outcome FROM ledger_receipts WHERE topic=%s",
+                (topic,),
             )
         )
+        corrupt = conn.execute(
+            """SELECT count(*) FROM ledger_receipts WHERE topic=%s AND (
+               (event_id IS NOT NULL AND message_key IS DISTINCT FROM convert_to(event_id,'UTF8'))
+               OR (outcome IN ('invalid','conflict') AND sha256(evidence) IS DISTINCT FROM payload_hash)
+            )""",
+            (topic,),
+        ).fetchone()[0]
     missing = expected.keys() - actual.keys()
     extra = actual.keys() - expected.keys()
     changed = sum(expected[k] != actual[k] for k in expected.keys() & actual.keys())
     result = {k: 0 for k in OUTCOMES}
-    for (_, outcome), n in receipts.items():
+    for (_, _, outcome), n in receipts.items():
         result[outcome] += n
     result.update(
         unique=len(actual),
@@ -293,10 +303,11 @@ def verify(conn, topic, source, passes):
         missing=len(missing),
         extra=len(extra),
         changed=changed,
+        corrupt_receipts=corrupt,
         missing_receipts=(signatures - receipts).total(),
         extra_receipts=(receipts - signatures).total(),
     )
-    if missing or extra or changed or signatures != receipts:
+    if missing or extra or changed or corrupt or signatures != receipts:
         raise ValueError("reconciliation failed: " + json.dumps(result, sort_keys=True))
     return result
 

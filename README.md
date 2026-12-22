@@ -6,6 +6,10 @@
 
 **[Open the live demo](https://dhyeysanghvi15.github.io/aegis-cloud/)**  ·  [Read the case study](https://dhyeysanghvi.com/projects/aegis-cloud)  ·  [Try the action planner](https://dhyeysanghvi15.github.io/aegis-cloud/#plan)  ·  [Run the stack](docs/operations.md)
 
+**Go · Python · Kafka · PostgreSQL · AWS and Azure simulation**
+
+I built Aegis to help an engineer decide which cloud cost changes warrant a security investigation. In the [local replay](#run-it-locally), two passes produce **70,488 receipts for 34,560 unique charges**. The warehouse audit checks that replaying the stream preserves the totals.
+
 A checkout service ran **$23,137 over forecast**. A storage archive ran **$48 over**. Which one should the security team investigate first?
 
 I built Aegis to answer that question across a fictional AWS and Azure portfolio. It connects hourly cloud charges to business activity, access changes and service health. Analysts can explain a cost increase, choose a response within two resource limits and take it through security and finance review.
